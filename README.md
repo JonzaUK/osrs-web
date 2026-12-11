@@ -1,73 +1,145 @@
-# OSRS Web (experimental)
+# OSRS Web
 
-A self-hosted browser-streamed OSRS desktop based on LinuxServer.io Selkies and Jagex's **official Linux launcher beta**. The launcher downloads RuneLite through its normal flow. No Bolt, GoAT, credential injection, game modifications, or gameplay automation. Intended for personal use on an x86-64 Linux Docker host.
+[![Docker image](https://github.com/JonzaUK/osrs-web/actions/workflows/docker.yml/badge.svg)](https://github.com/JonzaUK/osrs-web/actions/workflows/docker.yml)
 
-**Status:** initial source prototype; the image has not yet been built or tested with a live Jagex login. Jagex's Linux launcher is still beta; Docker and streaming are not officially supported by Jagex. The first goal is a successful login and game launch, not a production release.
+**Play Old School RuneScape through your browser, on your own Docker server.**
 
-## Build on Unraid
+OSRS Web runs the official Jagex Linux launcher beta alongside RuneLite in a browser-streamed desktop powered by LinuxServer.io Selkies.
 
-Extract this source somewhere outside existing RuneLite appdata (for example `/mnt/user/appdata/osrs-web-src`). Open a terminal in that source directory:
+## Features
 
-```bash
-cp .env.example .env
-nano .env
+- Official Jagex account sign-in and RuneLite installation through the launcher.
+- Browser access over HTTPS with keyboard, mouse and audio.
+- Persistent launcher sessions, RuneLite settings and plugins.
+- Optional Intel/AMD GPU acceleration for rendering and video encoding.
+- Compatible with Unraid and other x86-64 Linux Docker hosts.
+
+**Status:** Experimental; successfully tested on Unraid with an Intel UHD 630. Jagex's Linux launcher is still beta. Docker and remote streaming are not officially supported by Jagex.
+
+## Quick start — Docker Compose
+
+Save the following as `compose.yaml` (or use the [repository template](compose.yaml)):
+
+```yaml
+services:
+  osrs-web:
+    image: ghcr.io/jonzauk/osrs-web:latest
+    platform: linux/amd64
+    container_name: osrs-web
+    shm_size: 1gb
+    environment:
+      PUID: ${PUID:-99}
+      PGID: ${PGID:-100}
+      TZ: ${TZ:-Europe/London}
+      CUSTOM_USER: ${WEB_USER:-jagex}
+      PASSWORD: ${WEB_PASSWORD:?Set WEB_PASSWORD in your .env file}
+      SELKIES_FRAMERATE: "30,8-60"
+      JAGEX_UNSET_LD_PRELOAD: ${JAGEX_UNSET_LD_PRELOAD:-false}
+    ports:
+      - "${WEB_PORT:-38444}:3001"
+    volumes:
+      - "${APPDATA:-/mnt/user/appdata/osrs-web}:/config"
+    restart: unless-stopped
+    # Optional Intel/AMD GPU after the CPU-only setup works:
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # GPU detection is automatic when /dev/dri is available.
 ```
 
-Choose a strong, unique `WEB_PASSWORD` for the browser interface (not your Jagex password). Adjust `APPDATA`, `PUID`, `PGID` and `WEB_PORT` if necessary. The default port 38444 and appdata path are deliberately separate from runelite-web.
+Create a `.env` file in the same directory:
 
-```bash
-docker compose config --quiet
-docker compose up -d --build
+```dotenv
+WEB_USER=jonza
+WEB_PASSWORD=replace-with-a-strong-unique-password
+PUID=99
+PGID=100
+TZ=Europe/London
+WEB_PORT=38444
+APPDATA=/mnt/user/appdata/osrs-web
 ```
 
-Browse to `https://YOUR-SERVER:38444`. Accept the expected local self-signed certificate only if you are connecting to your own server. Log into the web interface using the configured credentials. The application should download the official launcher at first start, then display it. Sign into Jagex through the launcher's own UI, choose your character, and launch RuneLite. It should install the game as it would on a normal Linux desktop.
-
-The download may take a minute. If the application viewport is blank, check the logs rather than repeatedly attempting login. Use Desktop mode or the right-click menu for a terminal if needed.
-
-## Deployment and persistence
-
-`/config` is the persistent home directory of the desktop user (`abc`). It contains the launcher download, official launcher settings and session, RuneLite settings/cache, and private logs. Back it up securely. Do not share it or connect two running containers to the same config directory.
-
-On Debian or another Linux Docker host, set `PUID` and `PGID` to your own IDs and choose an appropriate `APPDATA` path. The compose file builds locally: there is no published prebuilt image.
-
-## First test checklist
-
-- [ ] Image builds and container starts without privileged mode.
-- [ ] Browser password is required and the stream is responsive.
-- [ ] Jagex login completes and the character list populates.
-- [ ] RuneLite is installed and opens from the launcher.
-- [ ] RuneLite runs with CPU rendering; plugins/audio/input work.
-- [ ] Restart container; login and settings persist.
-- [ ] Optionally add `/dev/dri` for Intel/AMD GPU and test acceleration separately.
-
-## Updates
-
-The launcher is downloaded from Jagex on first launch and stored in persistent appdata. Jagex may provide its own updates; the following explicitly refreshes the downloaded AppImage and restarts the container if necessary:
+Use your own user/group IDs and appdata path on non-Unraid hosts. Never use your Jagex password as the web password.
 
 ```bash
-docker exec -u abc -e HOME=/config osrs-web jagex-download --force
-docker restart osrs-web
-```
-
-The download is over HTTPS and checked for the expected AppImage format. No fixed hash is embedded because the official URL points to the latest release. Advanced use: pass a trusted independent SHA-256 via `JAGEX_SHA256` when running the downloader. Updating the base image and system dependencies is a separate step:
-
-```bash
-docker compose build --pull
+docker compose pull
 docker compose up -d
 ```
 
-RuneLite normally updates through its official launcher. We do not maintain a separate game binary.
+Open **https://YOUR-SERVER:38444**. Your browser may warn about the local self-signed certificate. Sign in to the web interface, wait for the launcher to download, then sign in through Jagex and install RuneLite.
+
+The GHCR image is built for linux/amd64. If the registry denies anonymous access, the package owner needs to make the package public or grant registry access. See [build status](https://github.com/JonzaUK/osrs-web/actions).
+
+## Intel / AMD GPU acceleration
+
+Check the host:
+
+```bash
+ls -l /dev/dri
+```
+
+Uncomment the devices section in Compose and recreate:
+
+```yaml
+    devices:
+      - /dev/dri:/dev/dri
+```
+
+```bash
+docker compose up -d
+docker logs osrs-web 2>&1 | grep -Ei 'gpu|dri|vaapi|encoder'
+```
+
+Selkies automatically detects the GPU. Enable RuneLite's GPU plugin in-game. The Intel UHD 630 has been verified for desktop rendering and VAAPI encoder detection; individual plugins and performance may vary. No privileged mode required.
+
+## Ports and reverse proxy
+
+| Container port | Purpose |
+| --- | --- |
+| 3001 | Direct HTTPS (self-signed certificate) |
+| 3000 | HTTP upstream behind a TLS-terminating reverse proxy |
+
+With the default Compose mapping, configure an HTTPS upstream to your host on port 38444 and enable WebSocket support. Alternatively, map 38444 to container port 3000, select HTTP upstream and terminate TLS at the proxy. Keep external access HTTPS. See [Selkies reverse proxy documentation](https://docs.linuxserver.io/selkies/user-guide/reverse-proxy/).
+
+## Updating
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+Keep the same /config volume so settings persist. Stop any old container using that directory before starting a replacement.
+
+## Build from source
+
+```bash
+docker build -t osrs-web:local https://github.com/JonzaUK/osrs-web.git#main
+```
+
+Set the Compose image to `osrs-web:local` and run `docker compose up -d` without pulling. The GitHub Actions workflow publishes latest and commit-specific SHA tags on changes to main (excluding documentation-only changes), and can also be run manually.
 
 ## Troubleshooting
+
+- Garbled browser output: use HTTPS with the default port mapping.
+- Blank launcher: allow time for the first download and inspect logs.
+- GPU issues: remove the optional device mapping to test CPU rendering.
 
 ```bash
 docker logs --tail 100 osrs-web
 docker exec osrs-web tail -n 100 /config/logs/jagex-launcher.log
 ```
 
-The Jagex log can contain sensitive data; never share raw login tokens, authorization codes, URLs with credentials, or account details. The launcher runs as the mapped desktop user, not root. If a dependency is missing, collect the error and add the dependency in the Dockerfile. If AppImage extract-and-run is unsupported, try manually extracting it from a desktop terminal and running `squashfs-root/AppRun` for diagnosis. If there is a suspected conflict with injected graphics/input shims, try `JAGEX_UNSET_LD_PRELOAD=true` and recreate the container.
+## Data and launcher maintenance
 
-Start with the CPU-only default. Do not add `--privileged`, `SYS_ADMIN`, Docker socket mounts, or disable application security features simply to get the game working. Some hosts may need additional sandbox/runtime configuration; investigate the actual error first.
+The persistent /config directory contains private session data and logs. Back it up securely. Do not share raw authentication logs or use the same directory in multiple running containers.
+
+To refresh the official launcher download manually:
+
+```bash
+docker exec -u abc -e HOME=/config osrs-web jagex-download --force
+docker restart osrs-web
+```
+
+The launcher is downloaded over HTTPS at runtime and checked for AppImage format. An independently trusted SHA-256 can be supplied via JAGEX_SHA256. For graphics shim conflicts, try JAGEX_UNSET_LD_PRELOAD=true.
 
 ## Security
 
