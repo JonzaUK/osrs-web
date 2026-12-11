@@ -1,0 +1,46 @@
+#!/bin/bash
+set -euo pipefail
+
+# Do not embed or redistribute Jagex's proprietary launcher in the image.
+url='https://rs-launcher-updates.runescape.com/production/linux/x64/latest/jagex-launcher-beta-linux-x86_64.AppImage'
+dir="${HOME:?}/.local/share/osrs-web"
+image="$dir/JagexLauncher.AppImage"
+umask 077
+mkdir -p "$dir"
+
+if [[ $(id -u) == 0 ]]; then
+    echo 'Run this as the desktop user, not root.' >&2
+    exit 1
+fi
+if [[ $(uname -m) != x86_64 ]]; then
+    echo 'The official Linux launcher download in this project is x86-64 only.' >&2
+    exit 1
+fi
+
+# Serialize downloads so two app windows cannot corrupt the saved AppImage.
+exec 9>"$dir/download.lock"
+flock 9
+if [[ -s "$image" && "${1:-}" != --force ]]; then
+    exit 0
+fi
+
+tmp=$(mktemp "$dir/.launcher.XXXXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+echo 'Downloading official Jagex Launcher (Linux beta)...' >&2
+curl --fail --location --silent --show-error --retry 3 \
+    --connect-timeout 20 --max-time 600 --proto '=https' --proto-redir '=https' \
+    "$url" --output "$tmp"
+
+# Reject an HTML error page or an incorrect file type before making it executable.
+magic=$(od -An -tx1 -j8 -N3 "$tmp" | tr -d ' \n')
+if [[ "$magic" != 414902 ]]; then
+    echo 'Download is not a type-2 AppImage; existing launcher left intact.' >&2
+    exit 1
+fi
+if [[ -n "${JAGEX_SHA256:-}" ]]; then
+    [[ "$JAGEX_SHA256" =~ ^[a-fA-F0-9]{64}$ ]] || { echo 'Invalid JAGEX_SHA256' >&2; exit 1; }
+    printf '%s  %s\n' "$JAGEX_SHA256" "$tmp" | sha256sum --check --status
+fi
+chmod 700 "$tmp"
+mv -f -- "$tmp" "$image"
+echo 'Official launcher downloaded successfully.' >&2

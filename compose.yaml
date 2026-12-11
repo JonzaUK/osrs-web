@@ -1,0 +1,23 @@
+services:
+  osrs-web:
+    build: .
+    image: osrs-web:local
+    platform: linux/amd64
+    container_name: osrs-web
+    shm_size: 1gb
+    environment:
+      PUID: ${PUID:-99}
+      PGID: ${PGID:-100}
+      TZ: ${TZ:-Europe/London}
+      CUSTOM_USER: ${WEB_USER:-jagex}
+      PASSWORD: ${WEB_PASSWORD:?Set WEB_PASSWORD in your .env file}
+      SELKIES_FRAMERATE: "30,8-60"
+      JAGEX_UNSET_LD_PRELOAD: ${JAGEX_UNSET_LD_PRELOAD:-false}
+    ports:
+      - "${WEB_PORT:-38444}:3001"
+    volumes:
+      - "${APPDATA:-/mnt/user/appdata/osrs-web}:/config"
+    restart: unless-stopped
+    # Optional Intel/AMD GPU after the CPU-only setup works:
+    # devices:
+    #   - /dev/dri:/dev/dri

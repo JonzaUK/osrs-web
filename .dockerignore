@@ -1,0 +1,6 @@
+.git
+.env
+config
+*.AppImage
+*.zip
+__pycache__

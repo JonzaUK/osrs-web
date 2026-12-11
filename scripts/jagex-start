@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+
+export HOME="${HOME:-/config}"
+export APPIMAGE_EXTRACT_AND_RUN=1
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+umask 077
+mkdir -p "$HOME/logs" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+
+if [[ ${JAGEX_UNSET_LD_PRELOAD:-false} == true ]]; then
+    unset LD_PRELOAD
+fi
+
+# Keep diagnostics private. Never print session files or authentication tokens.
+log="$HOME/logs/jagex-launcher.log"
+if [[ -f "$log" && $(stat -c %s "$log") -gt 5242880 ]]; then
+    mv -f -- "$log" "$log.1"
+fi
+printf '\n[%s] Launching official Jagex Launcher\n' "$(date -Is)" >>"$log"
+image="$HOME/.local/share/osrs-web/JagexLauncher.AppImage"
+if ! jagex-download >>"$log" 2>&1; then
+    printf '%s\n' 'Download failed; see the private launcher log.' >>"$log"
+    sleep 15
+    exit 1
+fi
+
+# AppImage extraction avoids granting /dev/fuse or SYS_ADMIN to the container.
+# No sandbox-disabling flags are set automatically.
+set +e
+"$image" --appimage-extract-and-run >>"$log" 2>&1
+status=$?
+set -e
+printf '[%s] Launcher exited (status=%s)\n' "$(date -Is)" "$status" >>"$log"
+sleep 5
+exit "$status"
