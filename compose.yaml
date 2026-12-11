@@ -1,7 +1,6 @@
 services:
   osrs-web:
-    build: .
-    image: osrs-web:local
+    image: ghcr.io/jonzauk/osrs-web:latest
     platform: linux/amd64
     container_name: osrs-web
     shm_size: 1gb
@@ -21,3 +20,4 @@ services:
     # Optional Intel/AMD GPU after the CPU-only setup works:
     # devices:
     #   - /dev/dri:/dev/dri
+    # GPU detection is automatic when /dev/dri is available.
