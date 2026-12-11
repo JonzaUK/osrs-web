@@ -9,7 +9,9 @@ ENV TITLE="Jagex Launcher" \
     SELKIES_MICROPHONE_ENABLED=false
 
 # Runtime libraries for common Linux launcher/embedded-browser stacks and RuneLite.
-RUN apt-get update && \
+# OpenJDK's post-install script creates manpage alternative links; slim images may omit man1.
+RUN mkdir -p /usr/share/man/man1 && \
+    apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates curl util-linux file xdg-utils desktop-file-utils \
       libgtk-3-0t64 libwebkit2gtk-4.1-0 libnss3 libnspr4 libxss1 \
