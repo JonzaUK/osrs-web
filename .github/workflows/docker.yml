@@ -1,0 +1,45 @@
+name: Docker image
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'compose.yaml'
+      - '.env.example'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-main
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          pull: true
+          tags: |
+            ghcr.io/jonzauk/osrs-web:latest
+            ghcr.io/jonzauk/osrs-web:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/JonzaUK/osrs-web
+            org.opencontainers.image.description=Browser-streamed Old School RuneScape desktop
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
